@@ -3,7 +3,7 @@
 
 import { h, clear, deLongDateTime, ageText, dayDiff, plural } from '../util.js';
 import { setHomeworkDone, listOpenHomework, listClasses } from '../state.js';
-import { icon, toast, buzz } from '../ui.js';
+import { icon, toast, buzz, sameRoute } from '../ui.js';
 
 const OLD_DAYS = 7;
 
@@ -77,10 +77,11 @@ export function homeworkOverview(rows, { onChanged = () => {}, limit = Infinity,
 
 let pageFilter = null; // classId oder null (alle Klassen); bleibt beim Neuaufbau erhalten
 
-export async function renderHomeworkPage(app, isCurrent = () => true) {
+export async function renderHomeworkPage(app, isCurrent = sameRoute()) {
+  const here = location.hash;
   const [rows, classes] = await Promise.all([listOpenHomework(), listClasses()]);
   if (!isCurrent()) return;
-  const rerender = () => renderHomeworkPage(app);
+  const rerender = () => (location.hash === here ? renderHomeworkPage(app) : undefined);
 
   const perClass = new Map();
   for (const r of rows) perClass.set(r.cls.id, (perClass.get(r.cls.id) || 0) + 1);

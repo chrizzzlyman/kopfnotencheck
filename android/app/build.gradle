@@ -46,6 +46,8 @@ android {
 }
 
 dependencies {
+    // Die AndroidX-Bibliotheken bringen Kotlin in zwei Versionen mit (stdlib 1.8.x und stdlib-jdk7/jdk8 1.6.x),
+    // der Bau bricht dann mit "Duplicate class kotlin..." ab. Die Stückliste (BOM) vereinheitlicht sie.
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.activity:activity:1.9.0'
     implementation 'androidx.webkit:webkit:1.11.0'

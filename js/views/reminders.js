@@ -4,6 +4,7 @@ import { h, saveFile, isIOS, androidBridge, isAndroidApp, plural } from '../util
 import { openSheet, toast, icon, errorText } from '../ui.js';
 import {
   support, permission, getSettings, setBadge, setMorningPush, sendTestNotification, updateBadge, buildReminderIcs, syncWidget,
+  getAgendaSettings, setHideTitles, setAgendaPush, sendAgendaTest, ensureReminderPermission,
 } from '../reminders.js';
 
 /** Abschnitt "Widget" in der Android-App: Widget hinzufügen und Stand neu übergeben. */
@@ -42,6 +43,71 @@ function widgetSection(err) {
     h('p', { class: 'hint' }, 'Das Widget zeigt, welche Kinder noch offene Hausaufgaben haben, mit Vorname und Initial des Nachnamens, dazu die Klasse und wie lange der älteste Eintrag offen ist. Es aktualisiert sich bei jeder Änderung in der App. Die Namen sind dann für alle sichtbar, die auf dein Display schauen.'),
     add,
     refresh);
+}
+
+/** Abschnitt "Termine und Aufgaben": Erlaubnis, Titel verbergen, Test und ehrliche Hinweise zur Zuverlässigkeit. */
+async function agendaSection(err) {
+  const android = isAndroidApp();
+  const bridge = androidBridge();
+  const settings = await getAgendaSettings();
+  const state = () => {
+    const p = bridge && typeof bridge.notificationPermission === 'function' ? bridge.notificationPermission() : permission();
+    if (p === 'granted') return android && bridge && typeof bridge.exactAlarmsAllowed === 'function' && !bridge.exactAlarmsAllowed()
+      ? 'Mitteilungen sind erlaubt. Android darf Alarme aber nur ungefähr zur Minute auslösen (Einstellungen, Apps, Lehrertasche, „Alarme und Erinnerungen“).'
+      : 'Mitteilungen sind erlaubt.';
+    if (p === 'denied') return 'Mitteilungen sind für diese App gesperrt. Das lässt sich nur in den Einstellungen des Geräts ändern.';
+    if (p === 'unsupported') return 'Dieses Gerät oder dieser Browser unterstützt keine Mitteilungen.';
+    return 'Noch nicht erlaubt. Beim ersten Termin mit Erinnerung fragt das Gerät danach.';
+  };
+  const line = h('p', { class: 'hint', id: 'agenda-state' }, state());
+  const ask = h('button', {
+    class: 'btn block', type: 'button',
+    onclick: async () => {
+      err.replaceChildren();
+      await ensureReminderPermission({ askOnce: false });
+      line.textContent = state();
+    },
+  }, icon('bell', 18), 'Mitteilungen erlauben');
+  const hide = h('input', { type: 'checkbox', id: 'rem-hide', checked: settings.hideTitles });
+  hide.addEventListener('change', async () => { await setHideTitles(hide.checked); });
+  const test = h('button', {
+    class: 'btn block', type: 'button',
+    onclick: async () => {
+      err.replaceChildren();
+      try { await sendAgendaTest(); } catch (e) { err.append(errorText(e.message)); }
+      line.textContent = state();
+    },
+  }, icon('check', 18), 'Testmitteilung senden');
+
+  const sup = support();
+  const bgRow = !android && sup.periodic
+    ? (() => {
+      const box = h('input', { type: 'checkbox', id: 'rem-agenda-bg', checked: settings.agendaPush });
+      box.addEventListener('change', async () => {
+        err.replaceChildren();
+        box.disabled = true;
+        try { await setAgendaPush(box.checked); } catch (e) { box.checked = !box.checked; err.append(errorText(e.message)); }
+        box.disabled = false;
+      });
+      return h('div', { class: 'switch-row' }, h('label', { class: 'check-row', for: 'rem-agenda-bg' }, box,
+        h('span', { class: 'switch-text' }, h('strong', {}, 'Auch bei geschlossener App versuchen'), h('span', { class: 'hint' }, 'Chrome weckt die installierte App gelegentlich im Hintergrund. Der Browser bestimmt, wann. Deshalb kann eine Erinnerung zu spät kommen oder ausfallen.'))));
+    })()
+    : null;
+
+  const reliability = android
+    ? 'Die App stellt für die nächste Erinnerung einen Alarm im Android-System. Er löst auch bei geschlossener App aus und wird nach einem Neustart des Geräts neu gestellt. Manche Hersteller beenden Apps im Hintergrund oder verzögern Alarme (Akku-Optimierung). Nimm die Lehrertasche dort gegebenenfalls aus der Akku-Optimierung aus.'
+    : 'Im Browser kann sich die App nur melden, solange sie geöffnet ist (oder gelegentlich im Hintergrund, siehe oben). Auf iPhone und iPad gibt es das nur bei geöffneter App. Zuverlässig ist der Weg über die Kalender-App: Termine als .ics-Datei speichern und dort öffnen (Kalender, Zahnrad).';
+
+  return h('div', { class: 'stack' },
+    h('h3', { class: 'sub-title' }, 'Termine und Aufgaben'),
+    h('p', { class: 'hint' }, 'Im Termin oder in der Aufgabe stellst du die Erinnerung ein. Die Mitteilung zeigt Titel, Datum, Uhrzeit und Klasse, aber keine Namen von Kindern.'),
+    line,
+    permission() === 'granted' && !android ? null : ask,
+    h('div', { class: 'switch-row' }, h('label', { class: 'check-row', for: 'rem-hide' }, hide,
+      h('span', { class: 'switch-text' }, h('strong', {}, 'Titel in Mitteilungen verbergen'), h('span', { class: 'hint' }, 'Es steht nur „Termin“ oder „Aufgabe“ mit Datum und Uhrzeit dort. Gut, wenn andere dein Display sehen.')))),
+    bgRow,
+    test,
+    h('p', { class: 'hint' }, reliability));
 }
 
 export async function openRemindersSheet() {
@@ -126,7 +192,11 @@ export async function openRemindersSheet() {
     ? 'Die Kalender-App deines Geräts meldet sich Montag bis Freitag zur gewählten Uhrzeit mit „Offene Hausaufgaben prüfen“. Der Termin enthält keine Namen. Speichere die Datei und öffne sie danach in der Kalender-App.'
     : 'Das ist die zuverlässigste Art. Die Kalender-App deines Geräts meldet sich Montag bis Freitag zur gewählten Uhrzeit mit „Offene Hausaufgaben prüfen“ und einem Link zur App. Der Termin enthält keine Namen.';
 
+  const agenda = await agendaSection(err);
   sh.body.append(...[
+    agenda,
+    h('hr', { class: 'rule' }),
+    h('h3', { class: 'sub-title' }, 'Offene Hausaufgaben'),
     h('p', { class: 'dialog-text' }, 'Offene Hausaufgaben stehen immer im Startmenü. Zusätzlich kannst du dich erinnern lassen:'),
     android ? widgetSection(err) : null,
     android ? h('hr', { class: 'rule' }) : null,

@@ -4,7 +4,7 @@ import { h, clear, deDate, deShortDateTime, plural, todayIso } from '../util.js'
 import { S, listClasses } from '../state.js';
 import { listLzk, getLzk, createLzk, updateLzk, removeLzk, withHanded, saveLzk, lzkStats, summaryByClass } from '../lzk.js';
 import { getOrigin } from '../nav.js';
-import { icon, openSheet, field, errorText, toast, confirmDialog, buzz } from '../ui.js';
+import { icon, openSheet, field, errorText, toast, confirmDialog, buzz, sameRoute } from '../ui.js';
 
 const base = () => `#/c/${S.cls.id}/abgabe`;
 
@@ -56,7 +56,7 @@ function openLzkForm({ lzk = null, onSaved, onDelete = null }) {
 
 // ---------------------------------------------------------------- Klasse wählen (aus dem Startmenü)
 
-export async function renderLzkClasses(app, isCurrent = () => true) {
+export async function renderLzkClasses(app, isCurrent = sameRoute()) {
   const [classes, sums] = await Promise.all([listClasses(), summaryByClass()]);
   if (!isCurrent()) return;
   const header = h('header', { class: 'topbar' },
@@ -88,7 +88,7 @@ export async function renderLzkClasses(app, isCurrent = () => true) {
 
 // ---------------------------------------------------------------- Übersicht
 
-export async function renderLzkList(app, isCurrent = () => true) {
+export async function renderLzkList(app, isCurrent = sameRoute()) {
   const cls = S.cls;
   const lists = await listLzk(cls.id);
   if (!isCurrent()) return;
@@ -97,7 +97,9 @@ export async function renderLzkList(app, isCurrent = () => true) {
   const header = h('header', { class: 'topbar' },
     getOrigin() === 'abgabe'
       ? h('a', { class: 'icon-btn', href: '#/abgabe', 'aria-label': 'Zu den Abgabelisten aller Klassen' }, icon('back'))
-      : h('a', { class: 'icon-btn', href: `#/c/${cls.id}`, 'aria-label': 'Zurück zur Klasse' }, icon('back')),
+      : getOrigin() === 'start'
+        ? h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Zum Startmenü' }, icon('back'))
+        : h('a', { class: 'icon-btn', href: `#/c/${cls.id}`, 'aria-label': 'Zurück zur Klasse' }, icon('back')),
     h('div', { class: 'title-block' }, h('h1', { class: 'title' }, 'Abgabelisten'), h('span', { class: 'subtitle' }, cls.name)),
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Neue Abgabeliste', onclick: open }, icon('plus')),
   );
@@ -134,7 +136,7 @@ export async function renderLzkList(app, isCurrent = () => true) {
 
 // ---------------------------------------------------------------- Liste
 
-export async function renderLzkDetail(app, lzkId, isCurrent = () => true) {
+export async function renderLzkDetail(app, lzkId, isCurrent = sameRoute()) {
   const cls = S.cls;
   let lzk = await getLzk(lzkId);
   if (!isCurrent()) return;

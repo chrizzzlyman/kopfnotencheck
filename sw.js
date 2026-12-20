@@ -2,7 +2,7 @@
 // Strategie: erst Netzwerk (damit Updates sofort ankommen), bei Funkloch oder Timeout der gespeicherte Stand.
 // Beim Hinzufügen neuer Dateien zur App bitte auch ASSETS ergänzen und CACHE hochzählen.
 
-const CACHE = 'lehrertasche-v8';
+const CACHE = 'lehrertasche-v14';
 const TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -11,20 +11,29 @@ const ASSETS = [
   'css/style.css',
   'js/app.js',
   'js/aspects.js',
+  'js/dates.js',
   'js/db.js',
+  'js/grades.js',
+  'js/ics.js',
   'js/lock.js',
   'js/lzk.js',
+  'js/plan.js',
   'js/pdf.js',
   'js/reminders.js',
   'js/state.js',
   'js/ui.js',
   'js/util.js',
+  'js/vault.js',
   'js/views/backup.js',
   'js/views/child.js',
   'js/views/evaluate.js',
   'js/views/exporter.js',
   'js/views/start.js',
+  'js/views/calendar.js',
   'js/views/classes.js',
+  'js/views/event-form.js',
+  'js/views/grades.js',
+  'js/views/tasks.js',
   'js/nav.js',
   'js/backup-crypto.js',
   'js/views/homework.js',
@@ -186,8 +195,52 @@ async function checkReminder({ force = false } = {}) {
   return 'gesendet';
 }
 
+// ------------------------------------------------------------------ Termine und Aufgaben
+// Die App legt die nächsten Erinnerungen in der Datenbank ab (meta "remind:queue"). Weckt der Browser den
+// Service Worker, meldet er alle fälligen, die noch nicht gemeldet wurden. Nicht garantiert (Chrome entscheidet).
+
+const AGENDA_TAG = 'termine-und-aufgaben';
+const LATE_MS = 3 * 3600000;
+
+async function checkAgenda() {
+  let db;
+  try { db = await openDb(); } catch { return 0; }
+  let queue = [];
+  let fired = {};
+  try {
+    const tx = db.transaction('meta', 'readonly');
+    const [q, f] = await Promise.all([idbReq(tx.objectStore('meta').get('remind:queue')), idbReq(tx.objectStore('meta').get('remind:fired'))]);
+    queue = q && q.value && Array.isArray(q.value.items) ? q.value.items : [];
+    fired = (f && f.value) || {};
+  } finally {
+    db.close();
+  }
+  if (!self.Notification || self.Notification.permission !== 'granted') return 0;
+  const now = Date.now();
+  let n = 0;
+  for (const item of queue) {
+    const key = `${item.id}@${item.at}`;
+    if (item.at > now || item.at < now - LATE_MS || fired[key]) continue;
+    fired[key] = now;
+    n += 1;
+    await self.registration.showNotification(item.title, { body: item.body, icon: 'icons/icon-192.png', tag: key, data: { route: item.route } });
+  }
+  if (n) {
+    const db2 = await openDb();
+    try {
+      const tx = db2.transaction('meta', 'readwrite');
+      tx.objectStore('meta').put({ key: 'remind:fired', value: fired });
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    } finally {
+      db2.close();
+    }
+  }
+  return n;
+}
+
 self.addEventListener('periodicsync', (event) => {
   if (event.tag === REMIND_TAG) event.waitUntil(checkReminder());
+  if (event.tag === AGENDA_TAG) event.waitUntil(checkAgenda().catch(() => 0));
 });
 
 self.addEventListener('message', (event) => {
@@ -202,10 +255,16 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const data = event.notification.data;
+  const route = data && typeof data.route === 'string' && /^#\/[\w\-/]{0,80}$/.test(data.route) ? data.route : '';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      if (list.length) return list[0].focus();
-      return self.clients.openWindow('./');
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
+      if (list.length) {
+        const win = await list[0].focus();
+        if (route) (win || list[0]).postMessage({ type: 'route', route });
+        return win;
+      }
+      return self.clients.openWindow(`./${route}`);
     }),
   );
 });

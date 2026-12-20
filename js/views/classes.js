@@ -3,9 +3,9 @@
 import { h, clear, parseNames, suggestPeriod, plural } from '../util.js';
 import { listClasses, createClass } from '../state.js';
 import { requestPersistence } from '../db.js';
-import { icon, openSheet, field, errorText, tally } from '../ui.js';
+import { icon, openSheet, field, errorText, tally, sameRoute } from '../ui.js';
 
-export async function renderClasses(app, isCurrent = () => true) {
+export async function renderClasses(app, isCurrent = sameRoute()) {
   const classes = await listClasses();
   if (!isCurrent()) return;
   clear(app);

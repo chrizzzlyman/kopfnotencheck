@@ -1,8 +1,8 @@
 // Lokaler Speicher im Browser (IndexedDB). Es werden keine Daten an einen Server gesendet.
 
 const DB_NAME = 'kopfnoten-beobachter';
-const DB_VERSION = 2; // 2: Abgabelisten ('lzk')
-export const STORES = ['classes', 'students', 'periods', 'observations', 'lzk', 'meta'];
+const DB_VERSION = 3; // 2: Abgabelisten ('lzk'), 3: Termine ('events'), Aufgaben ('tasks') und Notentresor ('vault', nur Geheimtext)
+export const STORES = ['classes', 'students', 'periods', 'observations', 'lzk', 'events', 'tasks', 'vault', 'meta'];
 const CLASS_STORES = ['students', 'periods', 'observations', 'lzk'];
 
 let dbPromise = null;
@@ -31,6 +31,11 @@ export function open() {
       if (ev.oldVersion < 2) {
         const lzk = db.createObjectStore('lzk', { keyPath: 'id' });
         lzk.createIndex('classId', 'classId');
+      }
+      if (ev.oldVersion < 3) {
+        db.createObjectStore('events', { keyPath: 'id' });
+        db.createObjectStore('tasks', { keyPath: 'id' });
+        db.createObjectStore('vault', { keyPath: 'id' });
       }
     };
     req.onsuccess = () => {
@@ -181,15 +186,15 @@ export const metaSet = (key, value) => put('meta', { key, value });
 
 /** Alle Daten für die Sicherung. */
 export async function dumpAll() {
-  const [classes, students, periods, observations, lzk] = await Promise.all([
-    getAll('classes'), getAll('students'), getAll('periods'), getAll('observations'), getAll('lzk'),
+  const [classes, students, periods, observations, lzk, events, tasks, vault] = await Promise.all([
+    getAll('classes'), getAll('students'), getAll('periods'), getAll('observations'), getAll('lzk'), getAll('events'), getAll('tasks'), getAll('vault'),
   ]);
-  return { classes, students, periods, observations, lzk };
+  return { classes, students, periods, observations, lzk, events, tasks, vault }; // vault: nur Geheimtext, nie Klartext
 }
 
 /** Spielt eine Sicherung ein. Vorhandene Einträge mit gleicher ID werden überschrieben, nichts wird gelöscht. */
 export function restoreAll(data) {
-  const names = ['classes', 'students', 'periods', 'observations', 'lzk'];
+  const names = ['classes', 'students', 'periods', 'observations', 'lzk', 'events', 'tasks', 'vault'];
   return run(names, 'readwrite', (tx) => {
     for (const name of names) {
       const s = tx.objectStore(name);

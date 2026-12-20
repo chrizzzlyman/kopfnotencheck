@@ -5,6 +5,8 @@ import * as db from './db.js';
 import { MATRIX_ASPECTS, DEFAULT_FOCUS, ASPECT_BY_KEY, EXTRA_ASPECT } from './aspects.js';
 import { uid, todayIso, collator } from './util.js';
 import { forgetStudent, cleanLzkBackup } from './lzk.js';
+import { unlinkClass, cleanEvents, cleanTasks } from './plan.js';
+import { cleanVaultRecords, planVaultRestore, recordId } from './vault.js';
 
 export const ALL = 'all'; // Pseudo-Zeitraum "Alle Zeiträume" (nur für Ansicht und Export)
 
@@ -14,7 +16,7 @@ export const S = {
   periods: [],
   obs: [],
   counts: new Map(), // `${studentId}|${aspect}|${periodId}` -> [positiv, negativ]
-  ui: { periodId: null, focus: DEFAULT_FOCUS.mitarbeit, lastFocus: { ...DEFAULT_FOCUS } },
+  ui: { periodId: null, focus: DEFAULT_FOCUS.mitarbeit, lastFocus: { ...DEFAULT_FOCUS }, lastKopf: DEFAULT_FOCUS.mitarbeit },
 };
 
 const key = (sid, aspect, pid) => `${sid}|${aspect}|${pid}`;
@@ -86,6 +88,8 @@ export async function createClass({ name, names, period }) {
 
 export async function removeClass(id) {
   await db.deleteClass(id);
+  await unlinkClass(id); // Termine und Aufgaben bleiben, verlieren nur den Klassenbezug
+  await db.del('vault', recordId(id)); // verschlüsselte Noten dieser Klasse (ohne Passwort löschbar)
   if (S.cls && S.cls.id === id) unloadClass();
   touchHomework();
 }
@@ -117,10 +121,13 @@ export async function loadClass(id) {
   const periodOk = S.periods.some((p) => p.id === saved.periodId);
   const lastFocus = { ...DEFAULT_FOCUS, ...(saved.lastFocus || {}) };
   const focus = ASPECT_BY_KEY[saved.focus] ? saved.focus : DEFAULT_FOCUS.mitarbeit;
+  // Letzter Schwerpunkt im Reiter "Kopfnoten" (Mitarbeit/Verhalten), damit man aus "Hausaufgaben" dorthin zurückfindet
+  const kopf = ASPECT_BY_KEY[saved.lastKopf] && !ASPECT_BY_KEY[saved.lastKopf].extra ? saved.lastKopf : null;
   S.ui = {
     periodId: periodOk ? saved.periodId : pickDefaultPeriod(S.periods)?.id ?? null,
     focus,
     lastFocus,
+    lastKopf: !ASPECT_BY_KEY[focus].extra ? focus : kopf || DEFAULT_FOCUS.mitarbeit,
   };
   S.ui.lastFocus[ASPECT_BY_KEY[focus].cat] = focus;
   return true;
@@ -128,14 +135,26 @@ export async function loadClass(id) {
 
 export function saveUi() {
   if (!S.cls) return Promise.resolve();
-  return db.metaSet(`ui:${S.cls.id}`, { periodId: S.ui.periodId, focus: S.ui.focus, lastFocus: S.ui.lastFocus });
+  return db.metaSet(`ui:${S.cls.id}`, { periodId: S.ui.periodId, focus: S.ui.focus, lastFocus: S.ui.lastFocus, lastKopf: S.ui.lastKopf });
 }
 
 export function setFocus(aspectKey) {
   S.ui.focus = aspectKey;
   S.ui.lastFocus[ASPECT_BY_KEY[aspectKey].cat] = aspectKey;
+  if (!ASPECT_BY_KEY[aspectKey].extra) S.ui.lastKopf = aspectKey;
   return saveUi();
 }
+
+// ---------------------------------------------------------------- Aktive Klasse (Startmenü)
+
+/** Die im Startmenü gewählte Klasse. Gibt die Klasse aus der Liste zurück: die gemerkte oder sonst die erste. */
+export async function pickActiveClass(classes) {
+  if (!classes.length) return null;
+  const saved = await db.metaGet('activeClass', null);
+  return classes.find((c) => c.id === saved) || classes[0];
+}
+
+export const setActiveClass = (id) => db.metaSet('activeClass', id);
 
 export function setPeriod(periodId) {
   S.ui.periodId = periodId;
@@ -438,13 +457,22 @@ export function validateBackup(raw) {
         return rest;
       }),
   };
-  if (!data.classes.length) throw new Error('Die Sicherung enthält keine Klassen.');
   data.lzk = cleanLzkBackup(raw.lzk, new Set(data.classes.map((c) => c.id))); // fehlt in älteren Sicherungen
+  data.events = cleanEvents(raw.events); // Termine und Aufgaben fehlen in älteren Sicherungen
+  data.tasks = cleanTasks(raw.tasks);
+  data.vault = cleanVaultRecords(raw.vault); // nur Geheimtext im erwarteten Format, nie Klartext
+  if (!data.classes.length && !data.events.length && !data.tasks.length) throw new Error('Die Sicherung enthält keine Klassen, Termine oder Aufgaben.');
   return data;
 }
 
+/**
+ * Spielt eine Sicherung ein. Rückgabe: was mit den Noten geschah: 'none', 'restore', 'same' oder 'conflict'
+ * (conflict: auf diesem Gerät gibt es schon einen anderen Notentresor, die Noten der Sicherung werden nicht übernommen).
+ */
 export async function restoreBackup(data) {
-  await db.restoreAll(data);
+  const vault = await planVaultRestore(data.vault);
+  await db.restoreAll({ ...data, vault: vault.records });
   unloadClass();
   touchHomework();
+  return vault.mode;
 }

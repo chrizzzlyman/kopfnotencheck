@@ -2,9 +2,12 @@ package app.lehrertasche;
 
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
@@ -35,6 +38,9 @@ import java.util.HashMap;
  */
 public class MainActivity extends ComponentActivity {
     static final String ACTION_OPEN_HOME = "app.lehrertasche.OPEN_HOME";
+    /** Tipp auf eine Mitteilung: öffnet die App an der Stelle der Erinnerung (Extra EXTRA_ROUTE, z. B. "#/aufgaben"). */
+    static final String ACTION_OPEN_ROUTE = "app.lehrertasche.OPEN_ROUTE";
+    static final String EXTRA_ROUTE = "route";
     private static final String HOST = "appassets.androidplatform.net";
     private static final String APP_URL = "https://" + HOST + "/assets/www/index.html";
 
@@ -43,6 +49,7 @@ public class MainActivity extends ComponentActivity {
 
     private ActivityResultLauncher<String[]> openDoc;
     private ActivityResultLauncher<String[]> createDoc;
+    private ActivityResultLauncher<String> notifPermission;
     private ValueCallback<Uri[]> filePathCallback;
 
     private String pendingId;
@@ -77,6 +84,8 @@ public class MainActivity extends ComponentActivity {
             if (cb != null) cb.onReceiveValue(uri == null ? null : new Uri[]{uri});
         });
         createDoc = registerForActivityResult(new CreateDocContract(), this::onDocCreated);
+        notifPermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                granted -> notifyNotificationPermission(granted ? "granted" : "denied"));
 
         assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -155,7 +164,15 @@ public class MainActivity extends ComponentActivity {
         });
 
         boolean restored = savedInstanceState != null && webView.restoreState(savedInstanceState) != null;
-        if (!restored) webView.loadUrl(APP_URL);
+        if (!restored) webView.loadUrl(APP_URL + startRoute(getIntent()));
+        ReminderScheduler.createChannel(this);
+    }
+
+    /** Beim Start über eine Mitteilung: die Stelle, an der die App öffnen soll (sonst leer). */
+    private static String startRoute(Intent intent) {
+        if (intent == null || !ACTION_OPEN_ROUTE.equals(intent.getAction())) return "";
+        String route = intent.getStringExtra(EXTRA_ROUTE);
+        return ReminderScheduler.isValidRoute(route) ? route : "";
     }
 
     @Override
@@ -167,8 +184,12 @@ public class MainActivity extends ComponentActivity {
 
     /** Ein Tipp aufs Widget führt zum Startmenü (die Code-Sperre der App bleibt davon unberührt). */
     private void handleIntent(Intent intent) {
-        if (intent != null && ACTION_OPEN_HOME.equals(intent.getAction()) && webView != null) {
+        if (intent == null || webView == null) return;
+        if (ACTION_OPEN_HOME.equals(intent.getAction())) {
             webView.evaluateJavascript("if (location.hash !== '#/' && location.hash !== '') { location.hash = '#/'; }", null);
+        } else if (ACTION_OPEN_ROUTE.equals(intent.getAction())) {
+            String route = startRoute(intent); // geprüft: nur "#/" und Buchstaben, Ziffern, "-", "_", "/"
+            if (!route.isEmpty()) webView.evaluateJavascript("location.hash = " + JSONObject.quote(route), null);
         }
     }
 
@@ -237,6 +258,26 @@ public class MainActivity extends ComponentActivity {
         if (webView == null) return;
         webView.evaluateJavascript("window.__kopfSaveDone && window.__kopfSaveDone("
                 + JSONObject.quote(id) + "," + JSONObject.quote(status) + ")", null);
+    }
+
+    /** Fragt nach der Erlaubnis für Mitteilungen (Android 13 und neuer). */
+    void requestNotificationPermission() {
+        ReminderScheduler.markAsked(this);
+        ReminderScheduler.createChannel(this);
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            notifyNotificationPermission(ReminderScheduler.permissionState(this));
+            return;
+        }
+        try {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+        } catch (RuntimeException e) {
+            notifyNotificationPermission("denied");
+        }
+    }
+
+    private void notifyNotificationPermission(String state) {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.__kopfNotifPerm && window.__kopfNotifPerm(" + JSONObject.quote(state) + ")", null);
     }
 
     void applySecure(boolean on) {

@@ -35,6 +35,17 @@ const ICONS = {
   chevronRight: ['M9 6l6 6-6 6'],
   observe: ['M7 4v8', 'M3 8h8', 'M13 17h8', 'M5 20l14-16'],
   book: ['M6 4h11a1 1 0 011 1v15H7a1 1 0 01-1-1z', 'M6 18a1 1 0 011-1h11', 'M9 8h6', 'M9 11h4'],
+  tasks: ['M4 6l2 2 3-4', 'M12 7h8', 'M4 15l2 2 3-4', 'M12 16h8'],
+  star: ['M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z'],
+  pin: ['M12 21s-6-5.6-6-11a6 6 0 0112 0c0 5.4-6 11-6 11z', 'M12 8a2 2 0 100 4 2 2 0 000-4z'],
+  clock: ['M12 4a8 8 0 100 16 8 8 0 000-16z', 'M12 8v4l3 2'],
+  repeat: ['M4 11V9a3 3 0 013-3h11', 'M15 3l3 3-3 3', 'M20 13v2a3 3 0 01-3 3H6', 'M9 21l-3-3 3-3'],
+  chevronLeft: ['M15 6l-6 6 6 6'],
+  today: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4', 'M12 13.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z'],
+  settings: ['M4 7h10', 'M18 7h2', 'M4 17h2', 'M10 17h10', 'M16 5v4', 'M8 15v4'],
+  grades: ['M5 4h14v16H5z', 'M9 9h6', 'M9 13h6', 'M9 17h3'],
+  eye: ['M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z', 'M12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z'],
+  keyhole: ['M6 11h12v9H6z', 'M8 11V8a4 4 0 018 0v3', 'M12 14.2a1.3 1.3 0 100 2.6 1.3 1.3 0 000-2.6z'],
 };
 
 export function icon(name, size = 22) {
@@ -234,4 +245,14 @@ export function field(label, input, hint = '') {
 
 export function errorText(msg) {
   return h('p', { class: 'form-error', role: 'alert' }, msg);
+}
+
+/**
+ * Prüffunktion für Neuzeichnungen: bleibt nur wahr, solange die Adresse (Route) dieselbe ist wie beim Aufruf.
+ * Verhindert, dass eine verspätete Neuzeichnung (z. B. nach dem Schließen eines Fensters) die inzwischen
+ * geöffnete andere Seite überschreibt.
+ */
+export function sameRoute() {
+  const hash = location.hash;
+  return () => location.hash === hash;
 }

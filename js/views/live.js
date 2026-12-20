@@ -1,18 +1,19 @@
-// Unterrichtsansicht: Fokus-Modus. Oben der Schwerpunkt, bei jedem Kind ein + und ein −.
-// Im Bereich "Hausaufgaben" hat jedes Kind zwei Buttons: ✓ nachgeholt (hakt die älteste offene ab) und Vergessen.
-// Die Strichlisten zeigen links nachgeholte (grün) und rechts offene (rot) Hausaufgaben.
+// Unterrichtsansicht: Fokus-Modus. Zwei getrennte Reiter:
+//   Kopfnoten     Mitarbeit und Verhalten, oben der Schwerpunkt, bei jedem Kind ein + und ein −
+//   Hausaufgaben  jedes Kind hat zwei Buttons: ✓ nachgeholt (hakt die älteste offene ab) und Vergessen
+// Die Strichlisten zeigen in den Hausaufgaben links nachgeholte (grün) und rechts offene (rot).
 
 import { h, clear } from '../util.js';
-import { CATEGORIES, ASPECT_BY_KEY, aspectsOf } from '../aspects.js';
+import { MATRIX_CATEGORIES, DEFAULT_FOCUS, ASPECT_BY_KEY, aspectsOf } from '../aspects.js';
 import {
   S, getCount, getPeriod, getStudent, setFocus, addObservation, removeObservation, periodRangeText, isOutsidePeriod,
-  homeworkStats, openHomeworkCount, completeOldestOpen, setHomeworkDone,
+  homeworkStats, openHomeworkCount, completeOldestOpen, setHomeworkDone, HW,
 } from '../state.js';
 import { icon, tally, toast, openSheet, buzz } from '../ui.js';
 import { openChildSheet } from './child.js';
 import { openPeriodPicker, openPeriodForm } from './periods.js';
 import { openExportSheet } from './exporter.js';
-import { backFromClass } from '../nav.js';
+import { backFromClass, setOrigin } from '../nav.js';
 
 export function renderLive(app) {
   const cls = S.cls;
@@ -24,13 +25,14 @@ export function renderLive(app) {
   const header = h('header', { class: 'topbar' },
     h('a', { class: 'icon-btn', href: back.href, 'aria-label': back.label }, icon('back')),
     h('div', { class: 'title-block' }, h('h1', { class: 'title' }, cls.name), pill),
-    h('a', { class: 'icon-btn', href: `#/c/${cls.id}/abgabe`, 'aria-label': 'Abgabelisten' }, icon('clipboard')),
+    h('a', { class: 'icon-btn', href: `#/c/${cls.id}/abgabe`, 'aria-label': 'Abgabelisten', onclick: () => setOrigin(null) }, icon('clipboard')),
     h('a', { class: 'icon-btn', href: `#/c/${cls.id}/auswertung`, 'aria-label': 'Auswertung' }, icon('chart')),
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Weitere Aktionen', onclick: openMenu }, icon('more')),
   );
 
   // ------------------------------------------------------------ Fokus
-  const tabs = h('div', { class: 'focus-tabs', role: 'group', 'aria-label': 'Bereich' });
+  const reiter = h('div', { class: 'reiter', role: 'tablist', 'aria-label': 'Bereich der Klasse' });
+  const tabs = h('div', { class: 'focus-tabs', role: 'group', 'aria-label': 'Mitarbeit oder Verhalten' });
   const chips = h('div', { class: 'focus-chips', role: 'group', 'aria-label': 'Schwerpunkt' });
   const hintPlus = h('p', { class: 'hint-box plus' });
   const hintMinus = h('p', { class: 'hint-box minus' });
@@ -39,23 +41,36 @@ export function renderLive(app) {
 
   function updateFocus() {
     const focus = ASPECT_BY_KEY[S.ui.focus];
+    const hw = !!focus.extra;
     panel.dataset.cat = focus.cat;
-    // Der weiße Schieber des Umschalters gleitet zur Stelle des gewählten Bereichs
-    tabs.style.setProperty('--n', String(CATEGORIES.length));
-    tabs.style.setProperty('--i', String(Math.max(0, CATEGORIES.findIndex((c) => c.key === focus.cat))));
+    sticky.dataset.cat = focus.cat;
+    // Reiter: Kopfnoten (Mitarbeit und Verhalten) und Hausaufgaben. Der Strich gleitet zum gewählten Reiter.
+    reiter.style.setProperty('--n', '2');
+    reiter.style.setProperty('--i', hw ? '1' : '0');
+    reiter.replaceChildren(
+      h('button', { class: 'reiter-tab', type: 'button', role: 'tab', 'aria-selected': String(!hw), onclick: () => chooseSection(false) }, 'Kopfnoten'),
+      h('button', { class: 'reiter-tab', type: 'button', role: 'tab', 'aria-selected': String(hw), onclick: () => chooseSection(true) },
+        'Hausaufgaben', h('span', { class: 'tab-badge' })),
+    );
+    // Unter "Kopfnoten": Umschalter Mitarbeit / Verhalten. Der weiße Schieber gleitet zur Stelle des gewählten Bereichs.
+    tabs.hidden = hw;
+    tabs.style.setProperty('--n', String(MATRIX_CATEGORIES.length));
+    tabs.style.setProperty('--i', String(Math.max(0, MATRIX_CATEGORIES.findIndex((c) => c.key === focus.cat))));
     tabs.replaceChildren(
-      ...CATEGORIES.map((c) =>
+      ...MATRIX_CATEGORIES.map((c) =>
         h('button', {
           class: `tab ${c.key}`,
           type: 'button',
           'aria-pressed': String(c.key === focus.cat),
           onclick: () => chooseFocus(S.ui.lastFocus[c.key]),
-        }, c.label, c.extra ? h('span', { class: 'tab-badge' }) : null)),
+        }, c.label)),
     );
     refreshBadge();
     const sl = chips.scrollLeft;
     const list = aspectsOf(focus.cat);
     chips.hidden = list.length < 2; // ein einziger Schwerpunkt braucht keine Auswahl
+    panel.hidden = tabs.hidden && chips.hidden;
+    if (coach) coach.hidden = hw; // der Hinweis erklärt + und −, im Reiter Hausaufgaben passt er nicht
     chips.replaceChildren(
       ...list.map((a) =>
         h('button', {
@@ -73,21 +88,31 @@ export function renderLive(app) {
     grid.classList.toggle('single', !!focus.single);
   }
 
-  /** Zahl der offenen Hausaufgaben (alle Zeiträume) am Tab, damit man sie auch in den anderen Bereichen sieht. */
+  /** Zahl der offenen Hausaufgaben (alle Zeiträume) am Reiter, damit man sie auch im Reiter Kopfnoten sieht. */
   function refreshBadge() {
-    const badge = tabs.querySelector('.tab-badge');
+    const badge = reiter.querySelector('.tab-badge');
     if (!badge) return;
     const n = openHomeworkCount();
     badge.textContent = n > 99 ? '99+' : String(n);
     badge.hidden = n === 0;
-    const tab = badge.closest('.tab');
+    const tab = badge.closest('.reiter-tab');
     tab.setAttribute('aria-label', n ? `Hausaufgaben, ${n} offen` : 'Hausaufgaben');
+  }
+
+  /** Wechselt zwischen den Reitern Kopfnoten und Hausaufgaben. */
+  function chooseSection(hw) {
+    const key = hw ? HW : S.ui.lastKopf || DEFAULT_FOCUS.mitarbeit;
+    if (key === S.ui.focus) return;
+    chooseFocus(key);
+    window.scrollTo(0, 0);
   }
 
   function chooseFocus(key) {
     if (key === S.ui.focus) return;
     buzz(6);
     setFocus(key).catch(() => {});
+    // Die Adresse folgt dem Reiter, damit Neuladen und die Zurück-Taste im selben Reiter bleiben.
+    try { history.replaceState(null, '', `#/c/${cls.id}${ASPECT_BY_KEY[key].extra ? '/hausaufgaben' : ''}`); } catch { /* nicht überall erlaubt */ }
     updateFocus();
     refreshCards();
   }
@@ -324,7 +349,7 @@ export function renderLive(app) {
   }
 
   // ------------------------------------------------------------ Aufbau
-  const sticky = h('div', { class: 'sticky-head' }, header, panel);
+  const sticky = h('div', { class: 'sticky-head' }, header, reiter, panel);
   const main = h('main', { class: 'live-main' });
   clear(app);
   app.append(sticky, main);

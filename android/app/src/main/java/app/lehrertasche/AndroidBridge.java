@@ -46,6 +46,42 @@ final class AndroidBridge {
         }
     }
 
+    /** Termine und Aufgaben: {"v":1,"items":[{"id","at","title","body","route"}]}. Stellt den Systemalarm auf die früheste Zeit. */
+    @JavascriptInterface
+    public boolean setReminders(String json) {
+        return ReminderScheduler.save(app, json);
+    }
+
+    /** "granted", "denied" oder "default" (noch nicht gefragt). */
+    @JavascriptInterface
+    public String notificationPermission() {
+        return ReminderScheduler.permissionState(app);
+    }
+
+    /** Fragt nach der Erlaubnis für Mitteilungen. Das Ergebnis meldet window.__kopfNotifPerm("granted" oder "denied"). */
+    @JavascriptInterface
+    public void requestNotificationPermission() {
+        activity.runOnUiThread(activity::requestNotificationPermission);
+    }
+
+    /** Darf Android den Alarm minutengenau auslösen? */
+    @JavascriptInterface
+    public boolean exactAlarmsAllowed() {
+        return ReminderScheduler.exactAllowed(app);
+    }
+
+    /** Zeigt sofort eine Testmitteilung. */
+    @JavascriptInterface
+    public void showTestNotification() {
+        ReminderScheduler.postTest(app);
+    }
+
+    /** Zusätzlicher Bildschirmschutz, solange Noten sichtbar sind. Ändert nicht, ob der Code-Schutz ihn dauerhaft verlangt. */
+    @JavascriptInterface
+    public void setTemporarySecure(boolean on) {
+        activity.runOnUiThread(() -> activity.applySecure(on || WidgetStore.isSecure(app)));
+    }
+
     /** Schaltet den Bildschirmschutz ein oder aus (keine Screenshots, keine Vorschau in der App-Übersicht). */
     @JavascriptInterface
     public void setSecure(boolean on) {
