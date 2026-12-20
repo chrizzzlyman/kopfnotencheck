@@ -4,6 +4,7 @@
 import * as db from './db.js';
 import { MATRIX_ASPECTS, DEFAULT_FOCUS, ASPECT_BY_KEY, EXTRA_ASPECT } from './aspects.js';
 import { uid, todayIso, collator } from './util.js';
+import { forgetStudent, cleanLzkBackup } from './lzk.js';
 
 export const ALL = 'all'; // Pseudo-Zeitraum "Alle Zeiträume" (nur für Ansicht und Export)
 
@@ -270,7 +271,7 @@ export function openHomeworkCount() {
 /**
  * Markiert einen Eintrag als nachgeholt (done = true) oder wieder offen (done = false).
  * Der Zustand ändert sich sofort; das Ergebnis meldet das Speichern. Funktioniert auch,
- * wenn der Eintrag nicht zur geöffneten Klasse gehört (Startseite).
+ * wenn der Eintrag nicht zur geöffneten Klasse gehört (Startmenü).
  */
 export function setHomeworkDone(id, done = true) {
   const o = S.obs.find((x) => x.id === id);
@@ -303,7 +304,7 @@ export function completeOldestOpen(studentId, periodId) {
   return { obs: open[0], done: setHomeworkDone(open[0].id, true) };
 }
 
-/** Alle offenen Hausaufgaben aller Klassen, älteste zuerst (für die Startseite und die Zahl am App-Symbol). */
+/** Alle offenen Hausaufgaben aller Klassen, älteste zuerst (für das Startmenü und die Zahl am App-Symbol). */
 export async function listOpenHomework() {
   const [obs, students, classes] = await Promise.all([db.getAll('observations'), db.getAll('students'), db.getAll('classes')]);
   const stu = new Map(students.map((s) => [s.id, s]));
@@ -323,6 +324,7 @@ export async function listOpenHomework() {
 export async function renameClass(name) {
   S.cls = { ...S.cls, name: name.trim() };
   await db.put('classes', S.cls);
+  touchHomework(); // Klassenname steht auch im Widget
 }
 
 export async function addStudents(names) {
@@ -339,10 +341,12 @@ export async function renameStudent(id, name) {
   const next = { ...s, name: name.trim() };
   await db.put('students', next);
   S.students = sortStudents(S.students.map((x) => (x.id === id ? next : x)));
+  touchHomework(); // der Name steht auch im Widget
 }
 
 export async function removeStudent(id) {
   await db.deleteStudent(id);
+  if (S.cls) await forgetStudent(S.cls.id, id);
   S.students = S.students.filter((s) => s.id !== id);
   S.obs = S.obs.filter((o) => o.studentId !== id);
   rebuildCounts();
@@ -403,6 +407,10 @@ export async function markBackup() {
   await db.metaSet('lastBackupAt', Date.now());
 }
 
+/** Zuletzt gewählt: Sicherung mit Passwort verschlüsseln? (Standard: ja) */
+export const backupEncryptPref = () => db.metaGet('backupEncrypt', true);
+export const setBackupEncryptPref = (on) => db.metaSet('backupEncrypt', !!on);
+
 export async function buildBackup() {
   const data = await db.dumpAll();
   return {
@@ -431,6 +439,7 @@ export function validateBackup(raw) {
       }),
   };
   if (!data.classes.length) throw new Error('Die Sicherung enthält keine Klassen.');
+  data.lzk = cleanLzkBackup(raw.lzk, new Set(data.classes.map((c) => c.id))); // fehlt in älteren Sicherungen
   return data;
 }
 

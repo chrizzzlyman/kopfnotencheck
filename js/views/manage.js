@@ -190,7 +190,7 @@ export function renderManage(app) {
       if (!ok) return;
       try {
         await removeClass(S.cls.id);
-        location.hash = '#/';
+        location.hash = '#/klassen';
       } catch (e) {
         toast(`Löschen fehlgeschlagen: ${e.message}`, { kind: 'error' });
       }

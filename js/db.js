@@ -1,9 +1,9 @@
 // Lokaler Speicher im Browser (IndexedDB). Es werden keine Daten an einen Server gesendet.
 
 const DB_NAME = 'kopfnoten-beobachter';
-const DB_VERSION = 1;
-export const STORES = ['classes', 'students', 'periods', 'observations', 'meta'];
-const CLASS_STORES = ['students', 'periods', 'observations'];
+const DB_VERSION = 2; // 2: Abgabelisten ('lzk')
+export const STORES = ['classes', 'students', 'periods', 'observations', 'lzk', 'meta'];
+const CLASS_STORES = ['students', 'periods', 'observations', 'lzk'];
 
 let dbPromise = null;
 
@@ -15,17 +15,23 @@ export function open() {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (ev) => {
       const db = req.result;
-      db.createObjectStore('classes', { keyPath: 'id' });
-      const students = db.createObjectStore('students', { keyPath: 'id' });
-      students.createIndex('classId', 'classId');
-      const periods = db.createObjectStore('periods', { keyPath: 'id' });
-      periods.createIndex('classId', 'classId');
-      const obs = db.createObjectStore('observations', { keyPath: 'id' });
-      obs.createIndex('classId', 'classId');
-      obs.createIndex('studentId', 'studentId');
-      db.createObjectStore('meta', { keyPath: 'key' });
+      if (ev.oldVersion < 1) {
+        db.createObjectStore('classes', { keyPath: 'id' });
+        const students = db.createObjectStore('students', { keyPath: 'id' });
+        students.createIndex('classId', 'classId');
+        const periods = db.createObjectStore('periods', { keyPath: 'id' });
+        periods.createIndex('classId', 'classId');
+        const obs = db.createObjectStore('observations', { keyPath: 'id' });
+        obs.createIndex('classId', 'classId');
+        obs.createIndex('studentId', 'studentId');
+        db.createObjectStore('meta', { keyPath: 'key' });
+      }
+      if (ev.oldVersion < 2) {
+        const lzk = db.createObjectStore('lzk', { keyPath: 'id' });
+        lzk.createIndex('classId', 'classId');
+      }
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -175,19 +181,27 @@ export const metaSet = (key, value) => put('meta', { key, value });
 
 /** Alle Daten für die Sicherung. */
 export async function dumpAll() {
-  const [classes, students, periods, observations] = await Promise.all([
-    getAll('classes'), getAll('students'), getAll('periods'), getAll('observations'),
+  const [classes, students, periods, observations, lzk] = await Promise.all([
+    getAll('classes'), getAll('students'), getAll('periods'), getAll('observations'), getAll('lzk'),
   ]);
-  return { classes, students, periods, observations };
+  return { classes, students, periods, observations, lzk };
 }
 
 /** Spielt eine Sicherung ein. Vorhandene Einträge mit gleicher ID werden überschrieben, nichts wird gelöscht. */
 export function restoreAll(data) {
-  return run(['classes', 'students', 'periods', 'observations'], 'readwrite', (tx) => {
-    for (const name of ['classes', 'students', 'periods', 'observations']) {
+  const names = ['classes', 'students', 'periods', 'observations', 'lzk'];
+  return run(names, 'readwrite', (tx) => {
+    for (const name of names) {
       const s = tx.objectStore(name);
-      for (const o of data[name]) s.put(o);
+      for (const o of data[name] || []) s.put(o);
     }
+  });
+}
+
+/** Löscht ALLE Daten dieser App (Klassen, Beobachtungen, Listen, Einstellungen inklusive Code). */
+export function wipeAll() {
+  return run(STORES, 'readwrite', (tx) => {
+    for (const name of STORES) tx.objectStore(name).clear();
   });
 }
 

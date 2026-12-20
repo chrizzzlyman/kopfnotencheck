@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.lehrertasche'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.lehrertasche'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        setProperty('archivesBaseName', 'Lehrertasche')
+    }
+
+    // Signatur: Die Schlüsseldatei liegt im Repository (android/signing), damit jede neue Version als Update
+    // über die alte installiert werden kann. Wer eigene Schlüssel nutzen will, setzt die vier Umgebungsvariablen
+    // (im GitHub-Workflow aus den Secrets KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KEYSTORE_FILE') ?: '../signing/lehrertasche.keystore')
+            storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'lehrertasche'
+            keyAlias System.getenv('KEY_ALIAS') ?: 'lehrertasche'
+            keyPassword System.getenv('KEY_PASSWORD') ?: 'lehrertasche'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.9.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
+
+// Die Web-App im Hauptordner des Repositorys wird unverändert in die APK kopiert (nur Dateien, keine Daten).
+def webRoot = file('../..')
+def webOut = layout.buildDirectory.dir('generated/web')
+def syncWeb = tasks.register('syncWeb', Copy) {
+    from(webRoot) {
+        include 'index.html', 'manifest.webmanifest', 'css/**', 'js/**', 'fonts/**', 'icons/**', 'vendor/**', 'licenses/**'
+    }
+    into webOut.map { it.dir('www') }
+}
+android.sourceSets.main.assets.srcDir(files(webOut).builtBy(syncWeb))
+preBuild.dependsOn syncWeb

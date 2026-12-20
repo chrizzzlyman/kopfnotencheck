@@ -152,6 +152,76 @@ export function downloadBlob(blob, filename) {
   }, 15000);
 }
 
+/** Läuft in der Android-App (WebView mit Brücke "KopfnotenAndroid"), nicht im Browser. */
+export const androidBridge = () => (typeof window !== 'undefined' && window.KopfnotenAndroid) || null;
+export const isAndroidApp = () => !!androidBridge();
+
+/**
+ * Kürzt einen Namen für das Widget auf dem Startbildschirm: Vorname und Initial des Nachnamens.
+ * "Anna Maria Müller" → "Anna M.", "Müller, Anna" → "Anna M.", "Anna M." bleibt, "Anna" bleibt.
+ */
+export function shortName(name) {
+  const s = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  let first;
+  let last;
+  if (s.includes(',')) {
+    const [fam, rest] = s.split(',', 2).map((p) => p.trim());
+    const given = (rest || '').split(' ').filter(Boolean);
+    first = given[0] || '';
+    last = fam;
+    if (!first) return fam;
+  } else {
+    const parts = s.split(' ');
+    if (parts.length === 1) return parts[0];
+    first = parts[0];
+    last = parts[parts.length - 1];
+  }
+  const letter = Array.from(last)[0];
+  if (!letter) return first;
+  const upper = letter.toLocaleUpperCase('de');
+  return `${first} ${Array.from(upper).length === 1 ? upper : letter}.`; // "ß" würde sonst zu "SS"
+}
+
+let saveSeq = 0;
+const savePending = new Map();
+if (typeof window !== 'undefined') {
+  // Wird von der Android-App aufgerufen, wenn der Speicherdialog beendet ist.
+  window.__kopfSaveDone = (id, status) => {
+    const done = savePending.get(id);
+    if (!done) return;
+    savePending.delete(id);
+    done(status);
+  };
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = () => reject(r.error || new Error('Datei konnte nicht gelesen werden.'));
+    r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+    r.readAsDataURL(blob);
+  });
+}
+
+/** Android-App: Die Datei geht an die App, die den Speicherdialog des Geräts zeigt ("Speichern unter"). */
+async function saveViaAndroid(blob, filename, mime) {
+  const b64 = await blobToBase64(blob);
+  const id = `s${Date.now()}-${++saveSeq}`;
+  const status = await new Promise((resolve, reject) => {
+    savePending.set(id, resolve);
+    try {
+      androidBridge().saveFile(id, filename, mime || 'application/octet-stream', b64);
+    } catch (e) {
+      savePending.delete(id);
+      reject(e);
+    }
+  });
+  if (status === 'saved') return 'shared';
+  if (status === 'cancelled') return 'cancelled';
+  throw new Error('Die Datei konnte nicht gespeichert werden.');
+}
+
 /** iPhone, iPad (auch als "Mac" getarnt) */
 export function isIOS() {
   const ua = navigator.userAgent || '';
@@ -167,6 +237,7 @@ export function isIOS() {
  * shareType: MIME-Typ für den Teilen-Dialog (iOS akzeptiert JSON nur als text/plain).
  */
 export async function saveFile(blob, filename, { shareType = '', forceDownload = false } = {}) {
+  if (isAndroidApp()) return saveViaAndroid(blob, filename, blob.type || shareType);
   if (!forceDownload && isIOS() && typeof File === 'function' && navigator.canShare && navigator.share) {
     const file = new File([blob], filename, { type: shareType || blob.type });
     let canShare = false;

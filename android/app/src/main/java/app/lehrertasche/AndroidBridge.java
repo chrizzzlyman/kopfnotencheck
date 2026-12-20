@@ -1,0 +1,55 @@
+package app.lehrertasche;
+
+import android.content.Context;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+
+/**
+ * Brücke zwischen der Web-App (window.KopfnotenAndroid) und Android.
+ * Die Methoden laufen nicht im Hauptthread. Alles, was Oberfläche betrifft, geht über die Activity.
+ */
+final class AndroidBridge {
+    private final MainActivity activity;
+    private final Context app;
+
+    AndroidBridge(MainActivity activity) {
+        this.activity = activity;
+        this.app = activity.getApplicationContext();
+    }
+
+    /** Offene Hausaufgaben für das Widget: {"v":1,"total":n,"kids":[{"n":"Anna M.","c":"7b","k":2,"o":ms}]} */
+    @JavascriptInterface
+    public void setOpenHomework(String json) {
+        if (WidgetStore.save(app, json)) HomeworkWidgetProvider.refreshAll(app);
+    }
+
+    /** Speichert eine Datei über den Systemdialog "Speichern unter". Das Ergebnis meldet window.__kopfSaveDone(id, status). */
+    @JavascriptInterface
+    public void saveFile(String id, String name, String mime, String base64) {
+        byte[] bytes;
+        try {
+            bytes = Base64.decode(base64, Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            activity.runOnUiThread(() -> activity.notifySave(id, "error"));
+            return;
+        }
+        activity.requestSave(id, name, mime, bytes);
+    }
+
+    /** Bittet das Startbildschirm-Programm, das Widget hinzuzufügen. false = nicht möglich, der Nutzer muss es selbst hinzufügen. */
+    @JavascriptInterface
+    public boolean pinWidget() {
+        try {
+            return HomeworkWidgetProvider.requestPin(app);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Schaltet den Bildschirmschutz ein oder aus (keine Screenshots, keine Vorschau in der App-Übersicht). */
+    @JavascriptInterface
+    public void setSecure(boolean on) {
+        WidgetStore.setSecure(app, on);
+        activity.runOnUiThread(() -> activity.applySecure(on));
+    }
+}

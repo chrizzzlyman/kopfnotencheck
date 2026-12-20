@@ -1,17 +1,29 @@
-// Start der App: Routing über die Adresse (#/, #/c/<id>, #/c/<id>/auswertung, #/c/<id>/verwalten).
+// Start der App: Routing über die Adresse.
+//   #/                      Startmenü (Kopfnoten, Hausaufgaben, Abgabelisten, offene Hausaufgaben)
+//   #/klassen               Klassenliste
+//   #/hausaufgaben          Hausaufgaben aller Klassen
+//   #/abgabe                Abgabelisten: Klasse wählen
+//   #/c/<id>                Unterrichtsansicht;  /hausaufgaben (mit Bereich Hausaufgaben), /auswertung, /verwalten
+//   #/c/<id>/abgabe[/<id>]  Abgabelisten einer Klasse / eine Liste
 
-import { h, clear } from './util.js';
-import { S, loadClass, unloadClass } from './state.js';
+import { h, clear, isAndroidApp } from './util.js';
+import { S, loadClass, unloadClass, setFocus, HW } from './state.js';
+import { setOrigin } from './nav.js';
 import { open as openDb } from './db.js';
 import { initReminders } from './reminders.js';
 import { closeAllOverlays, clearToast, toast } from './ui.js';
-import { renderHome } from './views/home.js';
+import { renderStart } from './views/start.js';
+import { renderClasses } from './views/classes.js';
+import { renderHomeworkPage } from './views/homework.js';
 import { renderLive } from './views/live.js';
 import { renderEvaluate } from './views/evaluate.js';
 import { renderManage } from './views/manage.js';
+import { renderLzkList, renderLzkDetail, renderLzkClasses } from './views/lzk.js';
+import { showLock, isLocked } from './views/lock.js';
+import { refreshLockState, isLockEnabled, AUTO_LOCK_MS } from './lock.js';
 
 const app = document.getElementById('app');
-const APP_NAME = 'Kopfnoten-Beobachter';
+const APP_NAME = 'Lehrertasche';
 let token = 0;
 
 function showFatal(err) {
@@ -41,17 +53,36 @@ async function route() {
         return;
       }
       const sub = parts[2];
+      const current = () => my === token;
+      document.title = `${S.cls.name} – ${APP_NAME}`;
       if (sub === 'auswertung') renderEvaluate(app);
       else if (sub === 'verwalten') renderManage(app);
-      else renderLive(app);
-      document.title = `${S.cls.name} – ${APP_NAME}`;
+      else if (sub === 'abgabe') {
+        if (parts[3]) await renderLzkDetail(app, parts[3], current);
+        else await renderLzkList(app, current);
+        if (my !== token) return;
+      } else {
+        if (sub === 'hausaufgaben') {
+          setOrigin('hausaufgaben');
+          await setFocus(HW).catch(() => {}); // öffnet direkt den Bereich "Hausaufgaben"
+          if (my !== token) return;
+        }
+        renderLive(app);
+      }
     } else {
       unloadClass();
-      await renderHome(app, () => my === token);
+      const current = () => my === token;
+      const page = parts[0];
+      if (page === 'klassen') { setOrigin(null); await renderClasses(app, current); document.title = `Klassen – ${APP_NAME}`; }
+      else if (page === 'hausaufgaben') { setOrigin(null); await renderHomeworkPage(app, current); document.title = `Hausaufgaben – ${APP_NAME}`; }
+      else if (page === 'abgabe') { setOrigin('abgabe'); await renderLzkClasses(app, current); document.title = `Abgabelisten – ${APP_NAME}`; }
+      else { setOrigin(null); await renderStart(app, current); document.title = APP_NAME; }
       if (my !== token) return;
-      document.title = APP_NAME;
     }
     window.scrollTo(0, 0);
+    app.classList.remove('route-enter');
+    void app.offsetWidth; // Übergang neu starten
+    app.classList.add('route-enter');
   } catch (e) {
     if (my === token) showFatal(e);
   }
@@ -64,13 +95,46 @@ async function boot() {
     showFatal(e);
     return;
   }
+  try {
+    await refreshLockState();
+    if (isLockEnabled()) await showLock(); // erst nach dem richtigen Code werden Daten angezeigt
+  } catch (e) {
+    showFatal(e);
+    return;
+  }
   window.addEventListener('hashchange', route);
+  // Die Kopfzeile bekommt einen Schatten, sobald darunter etwas vorbeiscrollt
+  window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 4), { passive: true });
   await route();
   registerServiceWorker();
   initReminders();
+  initAutoLock();
+}
+
+/** Sperrt die App wieder, wenn sie länger als AUTO_LOCK_MS im Hintergrund war. Im Hintergrund wird der Inhalt verdeckt. */
+function initAutoLock() {
+  let hiddenAt = null;
+  document.addEventListener('visibilitychange', () => {
+    if (!isLockEnabled()) {
+      hiddenAt = null;
+      document.body.classList.remove('covered');
+      return;
+    }
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      document.body.classList.add('covered');
+      return;
+    }
+    document.body.classList.remove('covered');
+    const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+    hiddenAt = null;
+    if (away >= AUTO_LOCK_MS && !isLocked()) showLock();
+  });
 }
 
 function registerServiceWorker() {
+  // In der Android-App liegen alle Dateien ohnehin auf dem Gerät: kein Service Worker nötig.
+  if (isAndroidApp()) return;
   if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service Worker nicht registriert:', e));

@@ -1,13 +1,52 @@
 // Dialog "Erinnerungen": was auf diesem Gerät möglich ist und wie man es einschaltet.
 
-import { h, saveFile, isIOS } from '../util.js';
+import { h, saveFile, isIOS, androidBridge, isAndroidApp, plural } from '../util.js';
 import { openSheet, toast, icon, errorText } from '../ui.js';
 import {
-  support, permission, getSettings, setBadge, setMorningPush, sendTestNotification, updateBadge, buildReminderIcs,
+  support, permission, getSettings, setBadge, setMorningPush, sendTestNotification, updateBadge, buildReminderIcs, syncWidget,
 } from '../reminders.js';
+
+/** Abschnitt "Widget" in der Android-App: Widget hinzufügen und Stand neu übergeben. */
+function widgetSection(err) {
+  const add = h('button', {
+    class: 'btn primary block',
+    type: 'button',
+    onclick: async () => {
+      err.replaceChildren();
+      let asked = false;
+      try {
+        const bridge = androidBridge();
+        asked = !!(bridge && typeof bridge.pinWidget === 'function' && bridge.pinWidget());
+        await syncWidget();
+      } catch (e) {
+        err.append(errorText(`Das Widget konnte nicht angefragt werden: ${e.message}`));
+        return;
+      }
+      toast(asked
+        ? 'Dein Startbildschirm fragt, ob das Widget hinzugefügt werden soll.'
+        : 'Halte eine freie Stelle auf dem Startbildschirm gedrückt, wähle „Widgets“ und dann „Kopfnoten“.', { duration: 8000 });
+    },
+  }, icon('plus', 18), 'Widget zum Startbildschirm hinzufügen');
+  const refresh = h('button', {
+    class: 'btn block',
+    type: 'button',
+    onclick: async () => {
+      err.replaceChildren();
+      const n = await syncWidget();
+      if (n === null) err.append(errorText('Das Widget konnte nicht aktualisiert werden.'));
+      else toast(n === 0 ? 'Widget aktualisiert: keine offenen Hausaufgaben.' : `Widget aktualisiert: ${plural(n, 'Kind', 'Kinder')} mit offenen Hausaufgaben.`);
+    },
+  }, icon('check', 18), 'Widget jetzt aktualisieren');
+  return h('div', { class: 'stack' },
+    h('h3', { class: 'sub-title' }, 'Widget auf dem Startbildschirm'),
+    h('p', { class: 'hint' }, 'Das Widget zeigt, welche Kinder noch offene Hausaufgaben haben, mit Vorname und Initial des Nachnamens, dazu die Klasse und wie lange der älteste Eintrag offen ist. Es aktualisiert sich bei jeder Änderung in der App. Die Namen sind dann für alle sichtbar, die auf dein Display schauen.'),
+    add,
+    refresh);
+}
 
 export async function openRemindersSheet() {
   const sh = openSheet({ title: 'Erinnerungen' });
+  const android = isAndroidApp();
   const sup = support();
   const settings = await getSettings();
   const err = h('div');
@@ -55,7 +94,7 @@ export async function openRemindersSheet() {
     onclick: async () => {
       err.replaceChildren();
       try {
-        const url = location.href.split('#')[0];
+        const url = android ? '' : location.href.split('#')[0]; // in der Android-App gibt es keine öffnbare Adresse
         const ics = buildReminderIcs({ time: time.value || '07:30', url });
         const blob = new Blob([ics], { type: 'text/calendar' });
         let status = await saveFile(blob, 'Erinnerung-Hausaufgaben.ics', { shareType: 'text/calendar' });
@@ -83,15 +122,21 @@ export async function openRemindersSheet() {
     },
   }, icon('bell', 18), 'Testmitteilung senden');
 
+  const calendarHint = android
+    ? 'Die Kalender-App deines Geräts meldet sich Montag bis Freitag zur gewählten Uhrzeit mit „Offene Hausaufgaben prüfen“. Der Termin enthält keine Namen. Speichere die Datei und öffne sie danach in der Kalender-App.'
+    : 'Das ist die zuverlässigste Art. Die Kalender-App deines Geräts meldet sich Montag bis Freitag zur gewählten Uhrzeit mit „Offene Hausaufgaben prüfen“ und einem Link zur App. Der Termin enthält keine Namen.';
+
   sh.body.append(...[
-    h('p', { class: 'dialog-text' }, 'Offene Hausaufgaben stehen immer oben auf der Startseite. Zusätzlich kannst du dich erinnern lassen:'),
+    h('p', { class: 'dialog-text' }, 'Offene Hausaufgaben stehen immer im Startmenü. Zusätzlich kannst du dich erinnern lassen:'),
+    android ? widgetSection(err) : null,
+    android ? h('hr', { class: 'rule' }) : null,
     h('div', { class: 'stack' },
       h('h3', { class: 'sub-title' }, 'Im Kalender'),
-      h('p', { class: 'hint' }, 'Das ist die zuverlässigste Art. Die Kalender-App deines Geräts meldet sich Montag bis Freitag zur gewählten Uhrzeit mit „Offene Hausaufgaben prüfen“ und einem Link zur App. Der Termin enthält keine Namen.'),
+      h('p', { class: 'hint' }, calendarHint),
       h('div', { class: 'field' }, h('label', { for: 'rem-time' }, 'Uhrzeit'), time),
       icsBtn),
-    h('hr', { class: 'rule' }),
-    h('div', { class: 'stack' },
+    android ? null : h('hr', { class: 'rule' }),
+    android ? null : h('div', { class: 'stack' },
       h('h3', { class: 'sub-title' }, 'In der App'),
       row('rem-badge', 'Zahl am App-Symbol', badgeSub, settings.badge, !sup.badge, async (on) => { await setBadge(on); }),
       row('rem-push', 'Mitteilung am Schulmorgen', pushSub, settings.push, !sup.periodic, async (on) => { await setMorningPush(on); await updateBadge(); }),

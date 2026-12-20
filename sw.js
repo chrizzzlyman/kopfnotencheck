@@ -2,7 +2,7 @@
 // Strategie: erst Netzwerk (damit Updates sofort ankommen), bei Funkloch oder Timeout der gespeicherte Stand.
 // Beim Hinzufügen neuer Dateien zur App bitte auch ASSETS ergänzen und CACHE hochzählen.
 
-const CACHE = 'kopfnoten-v3';
+const CACHE = 'lehrertasche-v8';
 const TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -12,6 +12,8 @@ const ASSETS = [
   'js/app.js',
   'js/aspects.js',
   'js/db.js',
+  'js/lock.js',
+  'js/lzk.js',
   'js/pdf.js',
   'js/reminders.js',
   'js/state.js',
@@ -21,17 +23,20 @@ const ASSETS = [
   'js/views/child.js',
   'js/views/evaluate.js',
   'js/views/exporter.js',
-  'js/views/home.js',
+  'js/views/start.js',
+  'js/views/classes.js',
+  'js/nav.js',
+  'js/backup-crypto.js',
   'js/views/homework.js',
   'js/views/live.js',
+  'js/views/lock.js',
+  'js/views/lzk.js',
   'js/views/manage.js',
   'js/views/periods.js',
   'js/views/reminders.js',
   'vendor/jspdf.umd.min.js',
-  'fonts/atkinson-hyperlegible-latin-400-normal.woff2',
-  'fonts/atkinson-hyperlegible-latin-700-normal.woff2',
-  'fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2',
-  'fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2',
+  'fonts/figtree-latin-wght-normal.woff2',
+  'fonts/figtree-latin-ext-wght-normal.woff2',
   'fonts/LiberationSans-Regular.ttf',
   'fonts/LiberationSans-Bold.ttf',
   'icons/icon.svg',

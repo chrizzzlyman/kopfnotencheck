@@ -2,6 +2,11 @@
 
 import { h, svg, clear } from './util.js';
 
+/** Kurzes Vibrieren als Rückmeldung (Android; iOS ignoriert es). */
+export function buzz(ms = 10) {
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* nicht überall erlaubt */ }
+}
+
 // ------------------------------------------------------------------ Icons
 
 const ICONS = {
@@ -23,6 +28,13 @@ const ICONS = {
   undo: ['M9 14L4 9l5-5', 'M4 9h10a6 6 0 010 12h-3'],
   shield: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'],
   bell: ['M6 17v-6a6 6 0 0112 0v6l2 2H4z', 'M10 21h4'],
+  clipboard: ['M9 4h6v3H9z', 'M7 5.5H5v15h14v-15h-2', 'M9 14l2 2 4-4'],
+  lock: ['M6 11h12v9H6z', 'M8 11V8a4 4 0 018 0v3', 'M12 15v2'],
+  backspace: ['M9 6h11v12H9l-6-6z', 'M12.5 9.5l5 5', 'M17.5 9.5l-5 5'],
+  circle: ['M12 4a8 8 0 100 16 8 8 0 000-16z'],
+  chevronRight: ['M9 6l6 6-6 6'],
+  observe: ['M7 4v8', 'M3 8h8', 'M13 17h8', 'M5 20l14-16'],
+  book: ['M6 4h11a1 1 0 011 1v15H7a1 1 0 01-1-1z', 'M6 18a1 1 0 011-1h11', 'M9 8h6', 'M9 11h4'],
 };
 
 export function icon(name, size = 22) {
@@ -186,7 +198,8 @@ export function toast(message, { action = '', onAction = null, kind = '', durati
   const host = document.getElementById('toasts');
   clear(host);
   clearTimeout(toastTimer);
-  const el = h('div', { class: `toast ${kind}`.trim() }, h('span', { class: 'toast-text' }, message));
+  const el = h('div', { class: `toast ${kind}${action ? ' timed' : ''}`.trim() }, h('span', { class: 'toast-text' }, message));
+  el.style.setProperty('--ms', `${duration}ms`);
   if (action) {
     el.append(
       h('button', {

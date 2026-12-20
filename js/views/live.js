@@ -8,10 +8,11 @@ import {
   S, getCount, getPeriod, getStudent, setFocus, addObservation, removeObservation, periodRangeText, isOutsidePeriod,
   homeworkStats, openHomeworkCount, completeOldestOpen, setHomeworkDone,
 } from '../state.js';
-import { icon, tally, toast, openSheet } from '../ui.js';
+import { icon, tally, toast, openSheet, buzz } from '../ui.js';
 import { openChildSheet } from './child.js';
 import { openPeriodPicker, openPeriodForm } from './periods.js';
 import { openExportSheet } from './exporter.js';
+import { backFromClass } from '../nav.js';
 
 export function renderLive(app) {
   const cls = S.cls;
@@ -19,9 +20,11 @@ export function renderLive(app) {
 
   // ------------------------------------------------------------ Kopf
   const pill = h('button', { class: 'period-pill', type: 'button', onclick: () => openPeriodPicker({ onChange: refreshAll }) });
+  const back = backFromClass();
   const header = h('header', { class: 'topbar' },
-    h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Zur Klassenliste' }, icon('back')),
+    h('a', { class: 'icon-btn', href: back.href, 'aria-label': back.label }, icon('back')),
     h('div', { class: 'title-block' }, h('h1', { class: 'title' }, cls.name), pill),
+    h('a', { class: 'icon-btn', href: `#/c/${cls.id}/abgabe`, 'aria-label': 'Abgabelisten' }, icon('clipboard')),
     h('a', { class: 'icon-btn', href: `#/c/${cls.id}/auswertung`, 'aria-label': 'Auswertung' }, icon('chart')),
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Weitere Aktionen', onclick: openMenu }, icon('more')),
   );
@@ -32,11 +35,14 @@ export function renderLive(app) {
   const hintPlus = h('p', { class: 'hint-box plus' });
   const hintMinus = h('p', { class: 'hint-box minus' });
   const hints = h('div', { class: 'hints' }, hintPlus, hintMinus);
-  const panel = h('section', { class: 'focus', 'aria-label': 'Aktueller Schwerpunkt' }, tabs, chips, hints);
+  const panel = h('section', { class: 'focus', 'aria-label': 'Aktueller Schwerpunkt' }, tabs, chips);
 
   function updateFocus() {
     const focus = ASPECT_BY_KEY[S.ui.focus];
     panel.dataset.cat = focus.cat;
+    // Der weiße Schieber des Umschalters gleitet zur Stelle des gewählten Bereichs
+    tabs.style.setProperty('--n', String(CATEGORIES.length));
+    tabs.style.setProperty('--i', String(Math.max(0, CATEGORIES.findIndex((c) => c.key === focus.cat))));
     tabs.replaceChildren(
       ...CATEGORIES.map((c) =>
         h('button', {
@@ -80,6 +86,7 @@ export function renderLive(app) {
 
   function chooseFocus(key) {
     if (key === S.ui.focus) return;
+    buzz(6);
     setFocus(key).catch(() => {});
     updateFocus();
     refreshCards();
@@ -162,6 +169,35 @@ export function renderLive(app) {
     refreshCards();
   }
 
+  // ------------------------------------------------------------ Rückmeldung
+  /** Lässt ein +1 / −1 / ✓ vom Button aufsteigen. Der Text steckt im Pseudo-Element, der Karteninhalt bleibt unverändert. */
+  function floatLabel(c, btn, kind, text) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const card = c.el.getBoundingClientRect();
+    const b = btn.getBoundingClientRect();
+    const el = h('span', { class: `float ${kind}`, 'data-t': text, 'aria-hidden': 'true' });
+    el.style.left = `${b.left - card.left + b.width / 2}px`;
+    el.style.top = `${b.top - card.top}px`;
+    c.el.append(el);
+    setTimeout(() => el.remove(), 900);
+  }
+
+  /** Kurzer Hinweis beim ersten Öffnen einer Klasse, bis die erste Beobachtung erfasst ist. */
+  const COACH_KEY = 'lehrertasche.coachSeen';
+  const coachSeen = () => { try { return localStorage.getItem(COACH_KEY) === '1'; } catch { return false; } };
+  let coach = null;
+  function dismissCoach() {
+    if (!coach) return;
+    const el = coach;
+    coach = null;
+    try { localStorage.setItem(COACH_KEY, '1'); } catch { /* ohne Speicher erscheint der Hinweis eben erneut */ }
+    // Weich zusammenklappen statt abrupt zu verschwinden: die Karten rutschen sanft nach oben
+    el.style.height = `${el.offsetHeight}px`;
+    void el.offsetHeight;
+    el.classList.add('leaving');
+    setTimeout(() => el.remove(), 320);
+  }
+
   // ------------------------------------------------------------ Erfassen
   function record(studentId, v) {
     const s = getStudent(studentId);
@@ -185,6 +221,7 @@ export function renderLive(app) {
     });
     updateCard(studentId, v);
     refreshBadge();
+    dismissCoach();
     const c = cards.get(studentId);
     if (c) {
       const cls = v > 0 ? 'flash-plus' : 'flash-minus';
@@ -193,8 +230,9 @@ export function renderLive(app) {
       c.el.classList.add(cls);
       (v > 0 ? c.btnPlus : c.btnMinus).classList.add('hit');
       setTimeout(() => (v > 0 ? c.btnPlus : c.btnMinus).classList.remove('hit'), 160);
+      floatLabel(c, v > 0 ? c.btnPlus : c.btnMinus, v > 0 ? 'plus' : 'minus', focus.single ? '+1' : v > 0 ? '+1' : '−1');
     }
-    if (navigator.vibrate) navigator.vibrate(10);
+    buzz(10);
     const what = focus.single
       ? [`: ${focus.full}`]
       : [`: ${focus.label} `, h('span', { class: `sgn ${v > 0 ? 'plus' : 'minus'}` }, v > 0 ? '+' : '−')];
@@ -227,6 +265,7 @@ export function renderLive(app) {
     });
     updateCard(studentId, 1);
     refreshBadge();
+    dismissCoach();
     const c = cards.get(studentId);
     if (c) {
       c.el.classList.remove('flash-plus', 'flash-minus');
@@ -234,8 +273,9 @@ export function renderLive(app) {
       c.el.classList.add('flash-plus');
       c.btnPlus.classList.add('hit');
       setTimeout(() => c.btnPlus.classList.remove('hit'), 160);
+      floatLabel(c, c.btnPlus, 'plus', '✓');
     }
-    if (navigator.vibrate) navigator.vibrate(10);
+    buzz(10);
     toast(h('span', {}, h('strong', {}, s.name), ': Hausaufgabe nachgeholt'), {
       action: 'Rückgängig',
       onAction: () => {
@@ -275,6 +315,7 @@ export function renderLive(app) {
       h('button', { class: 'menu-item', type: 'button', onclick }, icon(iconName, 22), h('span', { class: 'menu-text' }, h('span', { class: 'menu-label' }, label), h('span', { class: 'menu-sub' }, sub)));
     sh.body.append(
       h('div', { class: 'menu-list' },
+        item('clipboard', 'Abgabelisten', 'Wer hat die Lernzielkontrolle abgegeben?', () => { sh.close(); location.hash = `#/c/${cls.id}/abgabe`; }),
         item('chart', 'Auswertung ansehen', 'Zähler je Kind und Schwerpunkt', () => { sh.close(); location.hash = `#/c/${cls.id}/auswertung`; }),
         item('download', 'Dokumentation als PDF', 'Klassenübersicht oder Bericht pro Kind', () => { sh.close(); openExportSheet(); }),
         item('users', 'Kinder und Zeiträume verwalten', 'Namen ändern, Zeiträume anlegen', () => { sh.close(); location.hash = `#/c/${cls.id}/verwalten`; }),
@@ -296,6 +337,14 @@ export function renderLive(app) {
         h('a', { class: 'btn primary big', href: `#/c/${cls.id}/verwalten` }, 'Kinder hinzufügen')),
     );
   } else {
+    main.append(hints); // die Erklärzeilen scrollen mit, damit die Kopfzeile schlank bleibt
+    if (!coachSeen()) {
+      coach = h('div', { class: 'coach', role: 'note' },
+        icon('observe', 20),
+        h('p', {}, 'Tippe bei einem Kind auf + oder −. Ein Tipp auf den Namen öffnet die Einzelansicht.'),
+        h('button', { class: 'icon-btn small', type: 'button', 'aria-label': 'Hinweis schließen', onclick: dismissCoach }, icon('close', 18)));
+      main.append(coach);
+    }
     main.append(grid);
     buildCards();
   }

@@ -6,23 +6,55 @@
 //  - Benachrichtigung am Schulmorgen über "Periodic Background Sync": nur Chrome auf Android/Desktop mit
 //    installierter App, und der Browser entscheidet selbst, wann geprüft wird. Nicht garantiert.
 //  - Erinnerung im Kalender: eine .ics-Datei mit wiederkehrendem Termin und Alarm, ohne Namen.
+//  - Android-App: ein Widget auf dem Startbildschirm. Die App übergibt der Android-Hülle bei jeder Änderung
+//    die Liste der Kinder mit offenen Hausaufgaben (Vorname und Initial). Die Hülle speichert sie nur lokal.
 // Es verlässt nichts das Gerät.
 
 import * as db from './db.js';
 import { events, listOpenHomework } from './state.js';
-import { plural } from './util.js';
+import { plural, shortName, androidBridge, isAndroidApp } from './util.js';
 
 const KEY_BADGE = 'remind:badge';
 const KEY_PUSH = 'remind:push';
 const PERIODIC_TAG = 'offene-hausaufgaben';
 
-export const support = () => ({
-  badge: 'setAppBadge' in navigator,
-  notify: 'Notification' in window && 'serviceWorker' in navigator,
-  periodic: 'serviceWorker' in navigator && 'PeriodicSyncManager' in window,
-});
+// In der Android-App gibt es weder Mitteilungen noch Zahl am Symbol: dort ersetzt das Widget beides.
+export const support = () => (isAndroidApp()
+  ? { badge: false, notify: false, periodic: false }
+  : {
+    badge: 'setAppBadge' in navigator,
+    notify: 'Notification' in window && 'serviceWorker' in navigator,
+    periodic: 'serviceWorker' in navigator && 'PeriodicSyncManager' in window,
+  });
 
 export const permission = () => ('Notification' in window ? Notification.permission : 'unsupported');
+
+// ------------------------------------------------------------------ Widget (nur Android-App)
+
+/** Kinder mit offenen Hausaufgaben, ältester offener Eintrag zuerst: [{ n: Kurzname, c: Klasse, k: Anzahl, o: ältester Zeitstempel }] */
+export function widgetPayload(rows) {
+  const byKid = new Map();
+  for (const r of rows) {
+    const kid = byKid.get(r.student.id);
+    if (kid) kid.k += 1;
+    else byKid.set(r.student.id, { n: shortName(r.student.name), c: r.cls.name, k: 1, o: r.obs.ts });
+  }
+  return { v: 1, ts: Date.now(), total: rows.length, kids: [...byKid.values()].slice(0, 100) };
+}
+
+/** Übergibt der Android-App den aktuellen Stand fürs Widget. Gibt die Zahl der Kinder zurück oder null. */
+export async function syncWidget() {
+  const bridge = androidBridge();
+  if (!bridge || typeof bridge.setOpenHomework !== 'function') return null;
+  try {
+    const payload = widgetPayload(await listOpenHomework());
+    bridge.setOpenHomework(JSON.stringify(payload));
+    return payload.kids.length;
+  } catch (e) {
+    console.warn('Widget nicht aktualisiert:', e);
+    return null;
+  }
+}
 
 async function ensurePermission() {
   if (!('Notification' in window)) return 'unsupported';
@@ -131,14 +163,14 @@ export function buildReminderIcs({ time = '07:30', now = new Date(), url = '' } 
   const end = new Date(start.getTime() + 15 * 60000);
   const local = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  const text = 'Öffne den Kopfnoten-Beobachter und sieh nach, welche Hausaufgaben noch offen sind.';
+  const text = 'Öffne die Lehrertasche und sieh nach, welche Hausaufgaben noch offen sind.';
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Kopfnoten-Beobachter//DE',
+    'PRODID:-//Lehrertasche//DE',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
-    `UID:hausaufgaben-erinnerung-${stamp}@kopfnoten-beobachter`,
+    `UID:hausaufgaben-erinnerung-${stamp}@lehrertasche`,
     `DTSTAMP:${stamp}`,
     `DTSTART:${local(start)}`,
     `DTEND:${local(end)}`,
@@ -163,7 +195,8 @@ export function initReminders() {
   let timer = null;
   events.addEventListener('homework', () => {
     clearTimeout(timer);
-    timer = setTimeout(updateBadge, 350); // kurz warten, bis das Speichern abgeschlossen ist
+    timer = setTimeout(() => { updateBadge(); syncWidget(); }, 350); // kurz warten, bis das Speichern abgeschlossen ist
   });
   updateBadge();
+  syncWidget();
 }

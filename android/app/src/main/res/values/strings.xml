@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lehrertasche</string>
+    <string name="widget_name">Offene Hausaufgaben</string>
+    <string name="widget_description">Zeigt, welche Kinder noch offene Hausaufgaben haben.</string>
+    <string name="widget_title">Offene Hausaufgaben</string>
+    <string name="widget_empty">Keine offenen Hausaufgaben</string>
+    <string name="oldest_today">ältestes heute</string>
+    <string name="oldest_yesterday">ältestes gestern</string>
+    <string name="oldest_days">ältestes vor %1$d Tagen</string>
+</resources>

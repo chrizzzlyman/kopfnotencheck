@@ -434,7 +434,7 @@ export async function createPdf({ kind, studentId, periodId, includeList = true 
   doc.addFont('LiberationSans-Regular.ttf', FONT, 'normal');
   doc.addFileToVFS('LiberationSans-Bold.ttf', fonts.bold);
   doc.addFont('LiberationSans-Bold.ttf', FONT, 'bold');
-  doc.setProperties({ title: `Kopfnoten-Beobachtungen ${S.cls.name}`, subject: 'Beobachtungen Mitarbeit und Verhalten', creator: 'Kopfnoten-Beobachter' });
+  doc.setProperties({ title: `Kopfnoten-Beobachtungen ${S.cls.name}`, subject: 'Beobachtungen Mitarbeit und Verhalten', creator: 'Lehrertasche' });
 
   const ctx = {
     m: landscape ? 12 : 18,
