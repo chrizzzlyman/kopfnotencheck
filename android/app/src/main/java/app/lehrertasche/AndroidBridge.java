@@ -88,4 +88,10 @@ final class AndroidBridge {
         WidgetStore.setSecure(app, on);
         activity.runOnUiThread(() -> activity.applySecure(on));
     }
+
+    /** Hält den Bildschirm an, solange die App offen ist (kein Abdunkeln, keine Gerätesperre). Die Web-Seite gibt ihn nach einer Weile ohne Berührung wieder frei. */
+    @JavascriptInterface
+    public void setKeepScreenOn(boolean on) {
+        activity.runOnUiThread(() -> activity.applyKeepScreenOn(on));
+    }
 }

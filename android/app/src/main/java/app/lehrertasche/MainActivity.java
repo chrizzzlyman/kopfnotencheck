@@ -280,6 +280,11 @@ public class MainActivity extends ComponentActivity {
         webView.evaluateJavascript("window.__kopfNotifPerm && window.__kopfNotifPerm(" + JSONObject.quote(state) + ")", null);
     }
 
+    void applyKeepScreenOn(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     void applySecure(boolean on) {
         if (on) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);

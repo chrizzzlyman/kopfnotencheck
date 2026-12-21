@@ -28,6 +28,7 @@ import { renderTasks } from './views/tasks.js';
 import { renderGrades, leaveGrades } from './views/grades.js';
 import { showLock, isLocked } from './views/lock.js';
 import { refreshLockState, isLockEnabled, AUTO_LOCK_MS } from './lock.js';
+import { initScreen } from './screen.js';
 
 const app = document.getElementById('app');
 const APP_NAME = 'Lehrertasche';
@@ -122,6 +123,7 @@ async function boot() {
   registerServiceWorker();
   initReminders();
   initAutoLock();
+  initScreen().catch(() => {}); // Bildschirm anlassen (abschaltbar im Startmenü)
 }
 
 /** Sperrt die App wieder, wenn sie länger als AUTO_LOCK_MS im Hintergrund war. Im Hintergrund wird der Inhalt verdeckt. */

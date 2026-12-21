@@ -2,7 +2,7 @@
 // Strategie: erst Netzwerk (damit Updates sofort ankommen), bei Funkloch oder Timeout der gespeicherte Stand.
 // Beim Hinzufügen neuer Dateien zur App bitte auch ASSETS ergänzen und CACHE hochzählen.
 
-const CACHE = 'lehrertasche-v14';
+const CACHE = 'lehrertasche-v15';
 const TIMEOUT_MS = 3000;
 const ASSETS = [
   './',
@@ -20,6 +20,7 @@ const ASSETS = [
   'js/plan.js',
   'js/pdf.js',
   'js/reminders.js',
+  'js/screen.js',
   'js/state.js',
   'js/ui.js',
   'js/util.js',
@@ -43,6 +44,7 @@ const ASSETS = [
   'js/views/manage.js',
   'js/views/periods.js',
   'js/views/reminders.js',
+  'js/views/screen.js',
   'vendor/jspdf.umd.min.js',
   'fonts/figtree-latin-wght-normal.woff2',
   'fonts/figtree-latin-ext-wght-normal.woff2',

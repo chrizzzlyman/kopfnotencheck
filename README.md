@@ -85,6 +85,12 @@ Die Glocke im Startmenü (und der Link unten) öffnet *Erinnerungen* mit zwei Te
 - **Zahl am App-Symbol (Web-App):** Die Anzahl offener Hausaufgaben erscheint am Symbol der installierten App. Auf iPad und iPhone (iOS 16.4 oder neuer) muss die App dafür auf dem Home-Bildschirm liegen und die Mitteilungen erlauben. Auf Android erscheint meist nur ein Punkt statt der Zahl.
 - **Mitteilung am Schulmorgen (Web-App):** Nur mit Chrome auf Android oder am Computer bei installierter App. Der Browser weckt die App von Zeit zu Zeit selbst, und nur dann kann sie prüfen und eine Mitteilung mit der Anzahl (ohne Namen) zeigen. Verlass dich nicht allein darauf.
 
+## Bildschirm anlassen
+
+Ohne weiteres Zutun dunkelt ein Tablet nach der eingestellten Zeit ab und sperrt sich, auch während du die App benutzt. Deshalb hält die Lehrertasche den Bildschirm standardmäßig an, solange sie offen ist (Startmenü, ganz unten: *Bildschirm*). In der Android-App geschieht das über das Fenster-Flag „Bildschirm anlassen“, im Browser und in der installierten Web-App über den Screen Wake Lock (Chrome, Edge, Safari ab 16.4).
+
+Aus Datenschutzgründen gilt das nur, solange du die App wirklich benutzt: Nach 10 Minuten ohne Berührung gibt die App den Bildschirm wieder frei, dann gilt die normale Zeitsperre deines Geräts. Auch beim Verlassen der App wird er sofort freigegeben. Die Zahlencode-Sperre und der Notentresor bleiben davon unberührt. Die Helligkeit regelt weiterhin das Gerät: Hat dein Tablet die automatische Helligkeit an, kann sie trotzdem herunterregeln (zum Beispiel, wenn die Hand den Lichtsensor verdeckt). Das lässt sich nur in den Geräteeinstellungen ändern.
+
 ## Android-App mit Widget (APK)
 
 Neben der Web-App gibt es eine richtige Android-App. Sie zeigt dieselbe Oberfläche und bietet zusätzlich das **Widget „Offene Hausaufgaben“**: Titel mit der Gesamtzahl, darunter jedes Kind mit offenen Hausaufgaben als **Vorname und Initial** (z. B. „Anna M.“), der Klasse, wie lange die älteste offen ist, und der Anzahl. Ein Tipp aufs Widget öffnet das Startmenü. Das Widget aktualisiert sich bei jeder Änderung in der App.
@@ -160,6 +166,7 @@ js/lock.js            Code-Schutz (Prüfwert aus dem Code, Wartezeit nach Fehlve
 js/backup-crypto.js   Passwort-Verschlüsselung der Sicherungsdatei (Web Crypto)
 js/nav.js             Merkt sich, woher man in eine Klasse gekommen ist (Zurück-Pfeil)
 js/reminders.js       Erinnerungen: Zahl am App-Symbol, Mitteilungen, Kalenderdatei, Daten fürs Widget
+js/screen.js          Bildschirm anlassen (Wake Lock bzw. Android-Flag, Freigabe nach Ruhe)
 js/pdf.js             PDF-Erzeugung
 js/views/             Startmenü, Klassenliste, Hausaufgaben, Abgabelisten, Unterricht, Kind-Detail, Auswertung, Verwalten, Export, Sicherung, Erinnerungen, Sperrbildschirm, Kalender, Terminformular, Aufgaben, Noten
 vendor/               jsPDF (MIT)
@@ -182,10 +189,11 @@ android/              Android-App (WebView-Hülle, Widget, Gradle), wird per Git
 - **Kalender:** Monats-, Wochen- und Tagesansicht, Termine anlegen, ändern, löschen, Wochenserien („nur dieser Termin“ / „alle der Serie“), ganztägige und mehrtägige Termine, Feiertage, Kalenderdatei (.ics) exportieren und importieren (auch mit Dopplern und kaputten Dateien).
 - **Aufgaben:** Schnelleingabe, Abschnitte nach Fälligkeit, Abhaken mit Rückgängig, Filter nach Klasse, Verhalten beim Löschen einer Klasse.
 - **Erinnerungen:** Reihenfolge und Zeitpunkte der Erinnerungen (Berechnung als Einheitentest), Browser-Mitteilung genau einmal, Hinweis ohne Erlaubnis, Übergabe an die Android-Brücke (nachgebildet).
+- **Bildschirm anlassen:** Wake Lock im Browser (nachgebildet), Meldung an die Android-Brücke (nachgebildet), Freigabe nach Ruhe und im Hintergrund, Verweigerung durch den Browser, Schalter und Speicherung.
 - **Noten:** Einrichten mit Passwortregeln, Fächer, Leistungen, Einzelnoten 1 bis 6 mit + und −, gewichtete Durchschnitte, Sperren und Entsperren, Wartezeit nach Fehlversuchen, automatische Sperre, Passwort ändern, Sicherung nur mit Passwort, Wiederherstellung (gleiches Gerät, neues Gerät, Konflikt), Löschen. Im Speicher des Browsers liegt nachweislich nur Geheimtext, keine Namen von Fächern oder Leistungen und keine Noten.
 
 Die automatischen Tests haben mehrere echte Fehler aufgedeckt, die behoben wurden, zum Beispiel eine Seite, die auf dem Handy breiter als der Bildschirm wurde (Startmenü mit mehreren Klassen und Notentabelle mit mehreren Leistungen) das Zurückspringen in den falschen Reiter nach dem Neuladen und ein verspätet fertiges Startmenü, das nach schnellem Seitenwechsel die neue Seite überschrieb.
 
-Die Zahl am App-Symbol und die Mitteilung zum genauen Zeitpunkt konnten nur teilweise geprüft werden, weil dafür eine installierte App auf einem echten Gerät nötig ist. Erinnerungen im Browser funktionieren nur, solange die App geöffnet ist; auf dem iPhone bleibt der Weg über die Alarme der Kalenderdatei. Auf iPhone und iPad öffnet sich beim Sichern und beim PDF der Teilen-Dialog („In Dateien sichern“).
+Die Zahl am App-Symbol, die Mitteilung zum genauen Zeitpunkt und das tatsächliche Wachhalten des Displays auf einem Tablet konnten nur teilweise geprüft werden, weil dafür eine installierte App auf einem echten Gerät nötig ist. Erinnerungen im Browser funktionieren nur, solange die App geöffnet ist; auf dem iPhone bleibt der Weg über die Alarme der Kalenderdatei. Auf iPhone und iPad öffnet sich beim Sichern und beim PDF der Teilen-Dialog („In Dateien sichern“).
 
 PDF-Schrift: Latein, Griechisch und Kyrillisch werden vollständig dargestellt (z. B. ş, ğ, ł, ć, č, ő). Namen in arabischer, chinesischer oder anderer Schrift erscheinen im PDF als Fragezeichen, in der App selbst werden sie korrekt angezeigt.

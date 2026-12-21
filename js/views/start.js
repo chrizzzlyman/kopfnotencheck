@@ -8,6 +8,7 @@ import { setOrigin } from '../nav.js';
 import { openBackupSheet, openPrivacySheet } from './backup.js';
 import { homeworkOverview } from './homework.js';
 import { openRemindersSheet } from './reminders.js';
+import { openScreenSheet } from './screen.js';
 import { openLockSheet, showLock } from './lock.js';
 import { emptyState } from './classes.js';
 import { taskRow } from './tasks.js';
@@ -121,6 +122,7 @@ export async function renderStart(app, isCurrent = sameRoute()) {
       h('footer', { class: 'home-foot' },
         h('button', { class: 'link', type: 'button', onclick: () => openBackupSheet({ onChanged: rerender }) }, 'Sichern und wiederherstellen'),
         h('button', { class: 'link', type: 'button', onclick: () => openRemindersSheet() }, 'Erinnerungen'),
+        h('button', { class: 'link', type: 'button', onclick: () => openScreenSheet() }, 'Bildschirm'),
         h('button', { class: 'link', type: 'button', onclick: () => openLockSheet({ onChanged: rerender, onLockNow: () => showLock() }) }, 'Code-Schutz'),
         h('button', { class: 'link', type: 'button', onclick: () => openPrivacySheet() }, 'Datenschutz'),
       ),
